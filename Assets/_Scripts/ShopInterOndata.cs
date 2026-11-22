@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 
 [DisallowMultipleComponent]
 public class ShopInterOndata : MonoBehaviour
@@ -72,8 +73,24 @@ public class ShopInterOndata : MonoBehaviour
     private readonly List<TipoPotenziamento> offerteCorrenti =
         new List<TipoPotenziamento>();
 
+    private sealed class CartaArma
+    {
+        public DefinizioneArmaContadino Arma;
+        public TMP_Text Statistiche;
+        public TMP_Text Etichetta;
+        public Button Pulsante;
+    }
+
+    private readonly List<CartaArma> carteArmi = new List<CartaArma>();
     private GameObject pannelloRiepilogo;
     private GameObject pannelloBottega;
+    private GameObject pannelloArmi;
+    private Button pulsanteArmi;
+    private Button pulsanteArmiRiepilogo;
+    private Button pulsanteRiepilogoAvanti;
+    private TMP_Text testoMoneteArmi;
+    private TMP_Text testoArmaInUso;
+    private PlayerShooting sparo;
     private TMP_Text testoRiepilogo;
     private TMP_Text testoAnteprimaRiepilogo;
     private TMP_Text testoAnteprimaBottega;
@@ -103,6 +120,7 @@ public class ShopInterOndata : MonoBehaviour
     private int acquistiIntervallo;
     private bool costruito;
     private bool preparazioneIniziale;
+    private bool premioPrimaOndata;
     private bool transizioneSceltaIniziale;
     private int scelteGratuiteRimaste;
     private PercorsoBuild? percorsoPreferito;
@@ -114,6 +132,10 @@ public class ShopInterOndata : MonoBehaviour
     public int AcquistiIntervallo => acquistiIntervallo;
     public bool PreparazioneInizialeAttiva => preparazioneIniziale;
     public int ScelteGratuiteRimaste => scelteGratuiteRimaste;
+    public bool PremioPrimaOndataAttivo => premioPrimaOndata;
+    public bool SceltaGratuitaInSospeso => SceltaGratuita && scelteGratuiteRimaste > 0;
+    private bool SceltaGratuita => preparazioneIniziale || premioPrimaOndata;
+    private bool BottegaArmiDisponibile => !SceltaGratuita && ondaCompletataCorrente >= 2 && sparo != null;
     public PercorsoBuild? PercorsoPreferito => percorsoPreferito;
     public ArchetipoBuild? ArchetipoPreferito => archetipoPreferito;
     private bool FaseSceltaArchetipo =>
@@ -194,6 +216,15 @@ public class ShopInterOndata : MonoBehaviour
         }
 
         FarmerInputController input = FarmerInputController.CreaOTrova();
+        GameObject selezionato = EventSystem.current != null
+            ? EventSystem.current.currentSelectedGameObject
+            : null;
+        if (input.SchemaCorrente == SchemaInputContadino.Gamepad &&
+            selezionato != null && selezionato.activeInHierarchy &&
+            selezionato.TryGetComponent(out Button pulsante) && pulsante.IsInteractable())
+        {
+            return;
+        }
         if (input.ConfermaPremutaQuestoFrame)
         {
             AvviaOndataSuccessiva();
@@ -214,6 +245,7 @@ public class ShopInterOndata : MonoBehaviour
         if (!costruito) CostruisciInterfaccia();
 
         preparazioneIniziale = false;
+        premioPrimaOndata = false;
         transizioneSceltaIniziale = false;
         scelteGratuiteRimaste = 0;
         PreparaPotenziamentiGiocatore();
@@ -246,9 +278,11 @@ public class ShopInterOndata : MonoBehaviour
 
         pannelloRiepilogo.SetActive(true);
         pannelloBottega.SetActive(false);
+        pannelloArmi.SetActive(false);
         gameObject.SetActive(true);
         transform.SetAsLastSibling();
         AggiornaInterfaccia();
+        SelezionaPerGamepad(BottegaArmiDisponibile ? pulsanteArmiRiepilogo : pulsanteRiepilogoAvanti);
         FarmAudioController.RiproduciSuccesso(0.8f);
     }
 
@@ -258,6 +292,7 @@ public class ShopInterOndata : MonoBehaviour
 
         PreparaPotenziamentiGiocatore();
         preparazioneIniziale = true;
+        premioPrimaOndata = false;
         transizioneSceltaIniziale = false;
         scelteGratuiteRimaste = NumeroScelteIniziali;
         percorsoPreferito = null;
@@ -275,11 +310,44 @@ public class ShopInterOndata : MonoBehaviour
             "Scegli uno stile iniziale: orienta lo shop, ma non blocca " +
             "nessun power-up.";
         pannelloRiepilogo.SetActive(false);
+        pannelloArmi.SetActive(false);
         pannelloBottega.SetActive(true);
         gameObject.SetActive(true);
         transform.SetAsLastSibling();
         AggiornaInterfaccia();
+        SelezionaPerGamepad(carte[0].pulsante);
         FarmAudioController.RiproduciInterfaccia();
+    }
+
+    public void MostraPremioPrimaOndata(AnteprimaOndata prossimaOnda)
+    {
+        if (!costruito) CostruisciInterfaccia();
+
+        PreparaPotenziamentiGiocatore();
+        preparazioneIniziale = false;
+        premioPrimaOndata = true;
+        transizioneSceltaIniziale = false;
+        scelteGratuiteRimaste = 1;
+        ondaCompletataCorrente = 1;
+        anteprimaCorrente = prossimaOnda;
+        ImpostaOfferte(new[] { TipoPotenziamento.Danno, TipoPotenziamento.Cadenza });
+        testoAnteprimaBottega.text = FormattaAnteprima(prossimaOnda);
+        testoMessaggioBottega.text = "Scegli un bonus gratis. Ti segue quando cambi arma.";
+        pannelloRiepilogo.SetActive(false);
+        pannelloArmi.SetActive(false);
+        pannelloBottega.SetActive(true);
+        gameObject.SetActive(true);
+        transform.SetAsLastSibling();
+        AggiornaInterfaccia();
+        SelezionaPerGamepad(carte[0].pulsante);
+        FarmAudioController.RiproduciSuccesso(0.8f);
+    }
+
+    private static void SelezionaPerGamepad(Button pulsante)
+    {
+        if (pulsante != null && FarmerInputController.Instance != null &&
+            FarmerInputController.Instance.SchemaCorrente == SchemaInputContadino.Gamepad)
+            pulsante.Select();
     }
 
     public void Nascondi()
@@ -311,8 +379,10 @@ public class ShopInterOndata : MonoBehaviour
     {
         PreparaPotenziamentiGiocatore();
         pannelloRiepilogo.SetActive(false);
+        pannelloArmi.SetActive(false);
         pannelloBottega.SetActive(true);
         FarmAudioController.RiproduciInterfaccia();
+        SelezionaPerGamepad(carte[0].pulsante);
         testoMessaggioBottega.text =
             "Le offerte acquistate durano per tutta la partita.";
         AggiornaInterfaccia();
@@ -320,17 +390,19 @@ public class ShopInterOndata : MonoBehaviour
 
     void TornaAlRiepilogo()
     {
-        if (preparazioneIniziale) return;
+        if (SceltaGratuita) return;
 
         pannelloBottega.SetActive(false);
+        pannelloArmi.SetActive(false);
         pannelloRiepilogo.SetActive(true);
+        SelezionaPerGamepad(BottegaArmiDisponibile ? pulsanteArmiRiepilogo : pulsanteRiepilogoAvanti);
         FarmAudioController.RiproduciInterfaccia();
         AggiornaInterfaccia();
     }
 
     void AvviaOndataSuccessiva()
     {
-        if (preparazioneIniziale && scelteGratuiteRimaste > 0)
+        if (SceltaGratuitaInSospeso)
         {
             testoMessaggioBottega.text =
                 "Completa prima le " + scelteGratuiteRimaste +
@@ -352,10 +424,10 @@ public class ShopInterOndata : MonoBehaviour
     void Reroll()
     {
         if (GameManager.instance == null) return;
-        if (preparazioneIniziale)
+        if (SceltaGratuita)
         {
             testoMessaggioBottega.text =
-                "Le scelte iniziali sono garantite e non richiedono reroll.";
+                "Le scelte gratuite sono garantite.";
             return;
         }
 
@@ -386,7 +458,7 @@ public class ShopInterOndata : MonoBehaviour
     void AcquistaCarta(int indice)
     {
         if (indice < 0 || indice >= carte.Count) return;
-        if (preparazioneIniziale &&
+        if (SceltaGratuita &&
             (scelteGratuiteRimaste <= 0 || transizioneSceltaIniziale))
         {
             return;
@@ -399,7 +471,7 @@ public class ShopInterOndata : MonoBehaviour
         }
 
         string messaggio;
-        bool acquistato = preparazioneIniziale
+        bool acquistato = SceltaGratuita
             ? potenziamenti.ProvaApplicareGratis(carta.tipo, out messaggio)
             : potenziamenti.ProvaAcquistare(carta.tipo, out messaggio);
         if (acquistato)
@@ -410,6 +482,11 @@ public class ShopInterOndata : MonoBehaviour
             if (preparazioneIniziale)
             {
                 GestisciSceltaIniziale(carta.tipo);
+            }
+            else if (premioPrimaOndata)
+            {
+                scelteGratuiteRimaste = 0;
+                testoMessaggioBottega.text = potenziamenti.OttieniTitolo(carta.tipo) + " aggiunto alla build.";
             }
             else
             {
@@ -424,15 +501,16 @@ public class ShopInterOndata : MonoBehaviour
             testoMessaggioBottega.text = messaggio;
         }
         AggiornaInterfaccia();
+        if (acquistato && premioPrimaOndata) SelezionaPerGamepad(pulsanteAvviaBottega);
     }
 
     void AcquistaCura()
     {
         if (potenziamenti == null) return;
-        if (preparazioneIniziale)
+        if (SceltaGratuita)
         {
             testoMessaggioBottega.text =
-                "La cura sara disponibile tra le ondate.";
+                "La cura sarà disponibile in bottega.";
             return;
         }
         string messaggio;
@@ -632,6 +710,7 @@ public class ShopInterOndata : MonoBehaviour
         GameObject giocatore = GameObject.FindGameObjectWithTag("Player");
         if (giocatore == null) return;
 
+        sparo = giocatore.GetComponent<PlayerShooting>();
         potenziamenti = giocatore.GetComponent<PlayerUpgrades>();
         if (potenziamenti == null)
         {
@@ -657,7 +736,7 @@ public class ShopInterOndata : MonoBehaviour
                 ? "SCEGLI IL TUO ARCHETIPO"
                 : preparazioneIniziale
                     ? "SCEGLI UN SUPPORTO GRATIS"
-                    : "BOTTEGA DELLE BUILD";
+                    : premioPrimaOndata ? "PREMIO DELLA PRIMA ONDATA" : "BOTTEGA DELLE BUILD";
         }
         if (testoMoneteRiepilogo != null)
         {
@@ -669,12 +748,15 @@ public class ShopInterOndata : MonoBehaviour
                 ? "4 STILI  •  NESSUN POWER-UP BLOCCATO"
                 : preparazioneIniziale
                     ? "SUPPORTO GRATIS  •  1 SCELTA"
-                    : testoMonete;
+                    : premioPrimaOndata ? "PREMIO GRATUITO" : testoMonete;
             if (MobileExperience.Attiva && preparazioneIniziale)
                 testoMoneteBottega.text = FaseSceltaArchetipo ? "4 STILI DISPONIBILI" : "1 SUPPORTO GRATIS";
         }
         if (iconaMoneteBottega != null)
-            iconaMoneteBottega.enabled = !preparazioneIniziale;
+            iconaMoneteBottega.enabled = !SceltaGratuita;
+        if (pulsanteArmi != null) pulsanteArmi.gameObject.SetActive(BottegaArmiDisponibile);
+        if (pulsanteArmiRiepilogo != null) pulsanteArmiRiepilogo.gameObject.SetActive(BottegaArmiDisponibile);
+        if (pannelloArmi != null && pannelloArmi.activeSelf) AggiornaBottegaArmi(monete);
 
         string build = potenziamenti != null
             ? "BUILD:  " + potenziamenti.DescriviBuildCompatta()
@@ -687,7 +769,7 @@ public class ShopInterOndata : MonoBehaviour
             AggiornaCarta(carte[i], monete);
         }
 
-        if (preparazioneIniziale)
+        if (SceltaGratuita)
         {
             if (testoReroll != null)
             {
@@ -746,25 +828,27 @@ public class ShopInterOndata : MonoBehaviour
         }
 
         if (pulsanteIndietroBottega != null)
-            pulsanteIndietroBottega.gameObject.SetActive(!preparazioneIniziale);
+            pulsanteIndietroBottega.gameObject.SetActive(!SceltaGratuita);
+        if (pulsanteCura != null) pulsanteCura.gameObject.SetActive(!premioPrimaOndata);
+        if (pulsanteReroll != null) pulsanteReroll.gameObject.SetActive(!premioPrimaOndata);
         if (pulsanteShopPermanente != null)
             pulsanteShopPermanente.gameObject.SetActive(preparazioneIniziale);
         if (pulsanteAvviaBottega != null)
         {
             pulsanteAvviaBottega.interactable =
-                !preparazioneIniziale || scelteGratuiteRimaste == 0;
+                !SceltaGratuitaInSospeso;
         }
         if (testoAvviaBottega != null)
         {
-            testoAvviaBottega.text = preparazioneIniziale
-                ? (scelteGratuiteRimaste == 0
-                    ? "INIZIA ONDATA 1  [SPAZIO]"
-                    : "SCEGLI ANCORA  " + scelteGratuiteRimaste)
-                : "PARTI SUBITO  [SPAZIO]";
+            testoAvviaBottega.text = SceltaGratuitaInSospeso
+                ? "SCEGLI ANCORA  " + scelteGratuiteRimaste
+                : SceltaGratuita
+                    ? "INIZIA ONDATA " + (ondaCompletataCorrente + 1) + "  [SPAZIO]"
+                    : "PARTI SUBITO  [SPAZIO]";
             if (MobileExperience.Attiva)
                 testoAvviaBottega.text = testoAvviaBottega.text.Replace("[SPAZIO]", "");
             testoAvviaBottega.color =
-                !preparazioneIniziale || scelteGratuiteRimaste == 0
+                !SceltaGratuitaInSospeso
                     ? TestoPulsante
                     : TestoMeta;
         }
@@ -818,7 +902,9 @@ public class ShopInterOndata : MonoBehaviour
             carta.testoConfronto.text =
                 "SINERGIE: " + archetipo.EtichettaSinergie;
             carta.testoStato.text =
-                "BONUS INIZIALE: " + archetipo.BonusIniziale;
+                "BONUS INIZIALE: " + archetipo.BonusIniziale +
+                (archetipo.PotenziamentoIniziale == TipoPotenziamento.PatataGigante
+                    ? " (A DISTANZA)" : string.Empty);
             if (carta.iconaPotenziamento != null)
             {
                 carta.iconaPotenziamento.sprite =
@@ -872,7 +958,7 @@ public class ShopInterOndata : MonoBehaviour
             carta.iconaCosto.enabled = false;
             ImpostaCartaAttenuata(carta, true);
         }
-        else if (preparazioneIniziale && scelteGratuiteRimaste == 0)
+        else if (SceltaGratuita && scelteGratuiteRimaste == 0)
         {
             carta.testoPulsante.text = "COMPLETATO";
             carta.testoPulsante.color = TestoPulsante;
@@ -888,7 +974,7 @@ public class ShopInterOndata : MonoBehaviour
             carta.iconaCosto.enabled = false;
             ImpostaCartaAttenuata(carta, true);
         }
-        else if (preparazioneIniziale)
+        else if (SceltaGratuita)
         {
             carta.testoPulsante.text = FaseSceltaArchetipo
                 ? "SCEGLI"
@@ -979,8 +1065,14 @@ public class ShopInterOndata : MonoBehaviour
         );
         CostruisciBottega(pannelloBottega.transform);
 
+        pannelloArmi = CreaPannello("BottegaArmi", transform,
+            MobileExperience.Attiva ? new Vector2(1320f, 840f) : new Vector2(1160f, 760f),
+            ColorePannello);
+        CostruisciBottegaArmi(pannelloArmi.transform);
+
         pannelloRiepilogo.SetActive(true);
         pannelloBottega.SetActive(false);
+        pannelloArmi.SetActive(false);
         gameObject.SetActive(false);
     }
 
@@ -1077,24 +1169,15 @@ public class ShopInterOndata : MonoBehaviour
             TextAlignmentOptions.Center
         );
 
-        CreaPulsante(
-            "ApriBottega",
-            parent,
-            "SCEGLI LA BUILD",
-            new Vector2(-205f, -224f),
-            new Vector2(370f, 66f),
-            ColorePulsanteOro,
-            ApriBottega
-        );
-        CreaPulsante(
-            "OndataSuccessiva",
-            parent,
-            "PARTI SUBITO  [SPAZIO]",
-            new Vector2(205f, -224f),
-            new Vector2(370f, 66f),
-            ColorePulsanteVerde,
-            AvviaOndataSuccessiva
-        );
+        CreaPulsante("ApriBottega", parent, "POTENZIAMENTI",
+            new Vector2(-270f, -224f), new Vector2(248f, 66f),
+            ColorePulsanteNeutro, ApriBottega);
+        pulsanteArmiRiepilogo = CreaPulsante("ApriBottegaArmi", parent, "ARMI",
+            new Vector2(0f, -224f), new Vector2(248f, 66f),
+            ColorePulsanteOro, ApriBottegaArmi);
+        pulsanteRiepilogoAvanti = CreaPulsante("OndataSuccessiva", parent, "PROSEGUI  [SPAZIO]",
+            new Vector2(270f, -224f), new Vector2(248f, 66f),
+            ColorePulsanteVerde, AvviaOndataSuccessiva);
     }
 
     void CostruisciBottega(Transform parent)
@@ -1190,6 +1273,10 @@ public class ShopInterOndata : MonoBehaviour
             Reroll
         );
         testoReroll = pulsanteReroll.GetComponentInChildren<TMP_Text>();
+        pulsanteArmi = CreaPulsante("VediArmi", parent, "ARMI",
+            new Vector2(325f, -224f), new Vector2(310f, 60f),
+            ColorePulsanteOro, ApriBottegaArmi);
+
         iconaCostoReroll = FarmPixelUI.AggiungiIcona(
             pulsanteReroll.transform,
             "IconaCosto",
@@ -1284,6 +1371,121 @@ public class ShopInterOndata : MonoBehaviour
             testoMoneteBottega.rectTransform.anchoredPosition = new Vector2(505, 442);
             testoMoneteBottega.rectTransform.sizeDelta = new Vector2(390, 50);
         }
+    }
+
+    private void ApriBottegaArmi()
+    {
+        if (!BottegaArmiDisponibile) return;
+
+        pannelloRiepilogo.SetActive(false);
+        pannelloBottega.SetActive(false);
+        pannelloArmi.SetActive(true);
+        AggiornaInterfaccia();
+        CartaArma primaOfferta = carteArmi.Find(carta => carta.Pulsante.interactable);
+        if (primaOfferta != null) SelezionaPerGamepad(primaOfferta.Pulsante);
+        FarmAudioController.RiproduciInterfaccia();
+    }
+
+    private void CostruisciBottegaArmi(Transform parent)
+    {
+        CreaTesto("Titolo", parent, "BOTTEGA DELLE ARMI",
+            new Vector2(-150f, 315f), new Vector2(720f, 54f),
+            36f, TestoTitolo, FontStyles.Bold, TextAlignmentOptions.Center);
+        testoMoneteArmi = CreaTesto("MoneteArmi", parent, string.Empty,
+            new Vector2(395f, 315f), new Vector2(280f, 48f),
+            23f, TestoTitolo, FontStyles.Bold, TextAlignmentOptions.Center);
+        testoArmaInUso = CreaTesto("ArmaInUso", parent, string.Empty,
+            new Vector2(0f, 252f), new Vector2(1050f, 44f),
+            21f, TestoConfronto, FontStyles.Bold, TextAlignmentOptions.Center);
+
+        foreach (DefinizioneArmaContadino arma in DefinizioneArmaContadino.Tutte)
+        {
+            GameObject riga = CreaPannello("CartaArma_" + arma.Tipo, parent,
+                new Vector2(1100f, 100f), ColoreCarta);
+            riga.GetComponent<RectTransform>().anchoredPosition =
+                new Vector2(0f, 175f - carteArmi.Count * 106f);
+
+            Image ritratto = new GameObject("Ritratto", typeof(RectTransform), typeof(Image))
+                .GetComponent<Image>();
+            ritratto.transform.SetParent(riga.transform, false);
+            ritratto.rectTransform.anchoredPosition = new Vector2(-484f, 0f);
+            ritratto.rectTransform.sizeDelta = new Vector2(100f, 100f);
+            ritratto.raycastTarget = false;
+            ritratto.preserveAspect = true;
+            Sprite[] frame = Resources.LoadAll<Sprite>(arma.RisorsaSprite);
+            ritratto.sprite = Array.Find(frame,
+                sprite => sprite.name.EndsWith("_4", StringComparison.Ordinal));
+            ritratto.enabled = ritratto.sprite != null;
+
+            CreaTesto("Nome", riga.transform, arma.Nome.ToUpperInvariant(),
+                new Vector2(-243f, 22f), new Vector2(340f, 40f),
+                26f, TestoTitolo, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
+            CreaTesto("Descrizione", riga.transform, arma.Descrizione,
+                new Vector2(-243f, -21f), new Vector2(340f, 48f),
+                18f, TestoChiaro, FontStyles.Normal, TextAlignmentOptions.MidlineLeft);
+            TMP_Text statistiche = CreaTesto("StatisticheArma", riga.transform, string.Empty,
+                new Vector2(103f, 0f), new Vector2(306f, 78f),
+                20f, TestoConfronto, FontStyles.Bold, TextAlignmentOptions.MidlineLeft);
+
+            Button pulsante = CreaPulsante("Equipaggia_" + arma.Tipo, riga.transform, string.Empty,
+                new Vector2(396f, 0f), new Vector2(246f, 63f), ColorePulsanteOro,
+                () => AcquistaArma(arma.Tipo));
+            carteArmi.Add(new CartaArma
+            {
+                Arma = arma,
+                Statistiche = statistiche,
+                Etichetta = pulsante.GetComponentInChildren<TMP_Text>(),
+                Pulsante = pulsante
+            });
+        }
+
+        CreaPulsante("ArmiIndietro", parent, "INDIETRO",
+            new Vector2(-370f, -287f), new Vector2(280f, 64f),
+            ColorePulsanteNeutro, TornaAlRiepilogo);
+        CreaPulsante("ArmiPotenziamenti", parent, "POTENZIAMENTI",
+            new Vector2(-43f, -287f), new Vector2(320f, 64f),
+            ColorePulsanteNeutro, ApriBottega);
+        CreaPulsante("ArmiProsegui", parent, "PROSSIMA ONDATA  [SPAZIO]",
+            new Vector2(315f, -287f), new Vector2(348f, 64f),
+            ColorePulsanteVerde, AvviaOndataSuccessiva);
+    }
+
+    private void AggiornaBottegaArmi(int monete)
+    {
+        if (sparo == null) return;
+
+        testoMoneteArmi.text = "MONETE  " + monete;
+        testoArmaInUso.text = "IN USO  •  " + sparo.ArmaCorrente.Nome.ToUpperInvariant();
+        foreach (CartaArma carta in carteArmi)
+        {
+            DefinizioneArmaContadino arma = carta.Arma;
+            bool inUso = sparo.ArmaEquipaggiata == arma.Tipo;
+            bool posseduta = sparo.PossiedeArma(arma.Tipo);
+            bool disponibile = ondaCompletataCorrente >= arma.OndataMinima;
+            bool acquistabile = monete >= arma.Costo;
+            string portata = arma.ProiettiliPerColpo > 1
+                ? $"PORTATA {arma.Portata:0.#}   •   {arma.ProiettiliPerColpo} CHICCHI"
+                : arma.ADistanza ? $"PORTATA BASE {sparo.PortataBaseProiettile:0.#}"
+                : $"PORTATA {arma.Portata:0.#}   •   MAX {arma.LimiteBersagli}";
+            carta.Statistiche.text = $"DANNO {sparo.CalcolaDannoArma(arma.Tipo)}   •   " +
+                $"OGNI {sparo.CalcolaIntervalloArma(arma.Tipo):0.00} S\n" + portata;
+            carta.Pulsante.interactable = disponibile && !inUso && (posseduta || acquistabile);
+            carta.Etichetta.text = !disponibile ? "DOPO ONDATA " + arma.OndataMinima :
+                inUso ? "EQUIPAGGIATA" : posseduta ? "EQUIPAGGIA" :
+                acquistabile ? "COMPRA  " + EtichettaMonete(arma.Costo) :
+                "MANCANO " + EtichettaMonete(arma.Costo - monete);
+        }
+    }
+
+    private void AcquistaArma(TipoArmaContadino tipo)
+    {
+        if (!pannelloArmi.activeSelf || !BottegaArmiDisponibile) return;
+
+        if (sparo.ProvaEquipaggiareArma(tipo))
+        {
+            FarmAudioController.RiproduciAcquisto();
+        }
+        AggiornaInterfaccia();
     }
 
     void ApriShopPermanente()

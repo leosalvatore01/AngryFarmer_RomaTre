@@ -54,8 +54,8 @@ public static class CatalogoDropTemporanei
         new DefinizioneDropTemporaneo(
             TipoDropTemporaneo.TriploSparo,
             "Dente della raffica",
-            "Triplo colpo",
-            "TRIPLO",
+            "Più bersagli in mischia o più colpi a distanza",
+            "RAFFICA",
             FarmPixelIcon.TriploSparo,
             new Color32(181, 115, 217, 255)
         ),

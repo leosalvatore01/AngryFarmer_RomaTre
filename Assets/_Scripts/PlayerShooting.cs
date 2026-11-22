@@ -5,6 +5,8 @@ using UnityEngine.Serialization;
 
 public class PlayerShooting : MonoBehaviour
 {
+    private const int LimiteChicchiPerColpo = 9;
+
     public GameObject bulletPrefab;
 
     [Header("Statistiche di sparo")]
@@ -81,20 +83,56 @@ public class PlayerShooting : MonoBehaviour
         BonusDannoTotale,
         1
     );
-    public int DannoFinale
+    public int DannoFinale => CalcolaDannoArma(ArmaEquipaggiata);
+
+    public int CalcolaDannoArma(TipoArmaContadino tipo)
     {
-        get
+        int danno = SommaSicura(DannoPrimaFuria,
+            DefinizioneArmaContadino.Ottieni(tipo).BonusDanno, 1);
+        float moltiplicatore = effettiTemporanei != null
+            ? effettiTemporanei.MoltiplicatoreDanno
+            : 1f;
+        double risultato = Math.Ceiling(danno * (double)Mathf.Max(1f, moltiplicatore));
+        return risultato >= int.MaxValue ? int.MaxValue : Mathf.Max(1, (int)risultato);
+    }
+
+    public float CalcolaIntervalloArma(TipoArmaContadino tipo)
+    {
+        return IntervalloSparoFinale * DefinizioneArmaContadino.Ottieni(tipo).MoltiplicatoreIntervallo;
+    }
+
+    public float PortataBaseProiettile =>
+        VelocitaProiettileBase * GameBalanceConfig.Corrente.Giocatore.durataProiettile;
+
+    public TipoArmaContadino ArmaEquipaggiata { get; private set; } = TipoArmaContadino.Zappa;
+    public DefinizioneArmaContadino ArmaCorrente => DefinizioneArmaContadino.Ottieni(ArmaEquipaggiata);
+    public event Action<TipoArmaContadino> ArmaCambiata;
+
+    public bool PossiedeArma(TipoArmaContadino tipo)
+    {
+        return DefinizioneArmaContadino.Ottieni(tipo) != null && (armiPossedute & (1 << (int)tipo)) != 0;
+    }
+
+    public bool ProvaEquipaggiareArma(TipoArmaContadino tipo)
+    {
+        GameManager manager = GameManager.instance;
+        DefinizioneArmaContadino arma = DefinizioneArmaContadino.Ottieni(tipo);
+        if (arma == null || tipo == ArmaEquipaggiata || manager == null ||
+            manager.isGameOver || manager.PausaManualeAttiva ||
+            manager.StatoCorrente != StatoPartita.Intervallo ||
+            manager.OndateCompletate < arma.OndataMinima)
         {
-            float moltiplicatore = effettiTemporanei != null
-                ? effettiTemporanei.MoltiplicatoreDanno
-                : 1f;
-            double risultato = Math.Ceiling(
-                DannoPrimaFuria * (double)Mathf.Max(1f, moltiplicatore)
-            );
-            return risultato >= int.MaxValue
-                ? int.MaxValue
-                : Mathf.Max(1, (int)risultato);
+            return false;
         }
+
+        if (!PossiedeArma(tipo) && !manager.ProvaSpendiMonete(arma.Costo)) return false;
+        armiPossedute |= 1 << (int)tipo;
+        ArmaEquipaggiata = tipo;
+        UltimoNumeroProiettiliCreati = 0;
+        UltimoNumeroBersagliMischiaColpiti = 0;
+        colpiContatiPerRaffica = 0;
+        ArmaCambiata?.Invoke(tipo);
+        return true;
     }
 
     public int PenetrazioneBase => penetrazioneBase;
@@ -138,11 +176,14 @@ public class PlayerShooting : MonoBehaviour
     private System.Random casualitaBuild;
     private bool attendiRilascioMouse;
     private readonly MobileAutoAim miraAutomatica = new MobileAutoAim();
+    private readonly ColpoMischiaContadino colpoMischia = new ColpoMischiaContadino();
+    private int armiPossedute = 1 << (int)TipoArmaContadino.Zappa;
     private int colpiContatiPerRaffica;
     private int segnoColpoAggiuntivo = 1;
 
     public bool InAttesaRilascioMouse => attendiRilascioMouse;
     public int UltimoNumeroProiettiliCreati { get; private set; }
+    public int UltimoNumeroBersagliMischiaColpiti { get; private set; }
     public int CriticiGenerati { get; private set; }
     public bool TriploSparoAttivo =>
         triploSparoAttivo && tempoFineTriploSparo > Time.time;
@@ -246,9 +287,9 @@ public class PlayerShooting : MonoBehaviour
                 input != null && input.FuocoPremuto) &&
             Time.time >= nextFire)
         {
-            if (Shoot(DirezioneMira))
+            if (Attacca(DirezioneMira))
             {
-                nextFire = Time.time + IntervalloSparoFinale;
+                nextFire = Time.time + CalcolaIntervalloArma(ArmaEquipaggiata);
             }
         }
     }
@@ -276,8 +317,9 @@ public class PlayerShooting : MonoBehaviour
         if (MobileExperience.Attiva)
         {
             Vector2 mira = Vector2.zero;
+            float portata = ArmaCorrente.Portata > 0f ? ArmaCorrente.Portata : float.PositiveInfinity;
             HaDirezioneMira = MobileExperience.GameplayTouchAttivo &&
-                miraAutomatica.ProvaDirezione(cameraPrincipale, transform.position, out mira);
+                miraAutomatica.ProvaDirezione(cameraPrincipale, transform.position, out mira, portata);
             if (HaDirezioneMira) DirezioneMira = mira;
             return HaDirezioneMira;
         }
@@ -296,6 +338,30 @@ public class PlayerShooting : MonoBehaviour
 
         DirezioneMira = direzione;
         HaDirezioneMira = true;
+        return true;
+    }
+
+    private bool Attacca(Vector2 direzione)
+    {
+        if (direzione.sqrMagnitude < 0.0001f) return false;
+
+        DefinizioneArmaContadino arma = ArmaCorrente;
+        if (arma.ADistanza) return Shoot(direzione);
+
+        direzione.Normalize();
+        UltimoNumeroProiettiliCreati = 0;
+        float semiAngolo = arma.SemiAngolo + (TriploSparoAttivo ? 18f : 0f);
+        int limiteBersagli = arma.LimiteBersagli + (TriploSparoAttivo ? 2 : 0);
+        bool critico = potenziamenti != null && EstraiProbabilita(potenziamenti.ProbabilitaCritico);
+        int danno = critico ? potenziamenti.ApplicaCritico(DannoFinale) : DannoFinale;
+
+        UltimoNumeroBersagliMischiaColpiti = colpoMischia.Esegui(
+            transform.position, direzione, arma, semiAngolo, limiteBersagli, danno, critico, potenziamenti);
+        if (critico && UltimoNumeroBersagliMischiaColpiti > 0) CriticiGenerati++;
+
+        controllerVisivo?.RiproduciColpoMischia(direzione, arma.Portata, semiAngolo);
+        if (UltimoNumeroBersagliMischiaColpiti == 0)
+            FarmAudioController.RiproduciInterfaccia(0.38f);
         return true;
     }
 
@@ -325,10 +391,11 @@ public class PlayerShooting : MonoBehaviour
                 rafficaRaccolto = true;
             }
         }
+        int proiettiliBase = ArmaCorrente.ProiettiliPerColpo;
         bool sparaVentaglio = TriploSparoAttivo || rafficaRaccolto;
         bool potente =
             bonusDanno > 0 ||
-            sparaVentaglio ||
+            sparaVentaglio || proiettiliBase > 1 ||
             (potenziamenti != null &&
              (potenziamenti.OttieniLivello(
                   TipoPotenziamento.PatataGigante
@@ -339,34 +406,29 @@ public class PlayerShooting : MonoBehaviour
         bool perforante = PenetrazioneFinale > 0;
         UltimoNumeroProiettiliCreati = 0;
 
-        if (sparaVentaglio)
+        int colpiRaffica = rafficaRaccolto
+            ? Mathf.Max(3, potenziamenti.NumeroProiettiliRafficaRaccolto)
+            : 3;
+        if (proiettiliBase > 1)
         {
-            int numeroProiettili = rafficaRaccolto && potenziamenti != null
-                ? Mathf.Max(
-                    3,
-                    potenziamenti.NumeroProiettiliRafficaRaccolto
-                )
-                : 3;
-            SparaVentaglio(
-                direzione,
-                numeroProiettili,
-                potente,
-                perforante,
-                rafficaRaccolto
-            );
+            int extraRaffica = sparaVentaglio ? colpiRaffica - 1 : 0;
+            int quantita = Mathf.Min(LimiteChicchiPerColpo,
+                proiettiliBase + extraRaffica + OttieniColpiAggiuntivi());
+            SparaVentaglio(direzione, quantita, ArmaCorrente.SemiAngolo,
+                potente, perforante, rafficaRaccolto);
+        }
+        else if (sparaVentaglio)
+        {
+            int quantita = Mathf.Clamp(colpiRaffica, 3, 7);
+            if (quantita % 2 == 0) quantita--;
+            float passoAngolare = Mathf.Clamp(angoloLateraleTriploSparo, 1f, 12f);
+            SparaVentaglio(direzione, quantita, (quantita / 2) * passoAngolare,
+                potente, perforante, rafficaRaccolto);
         }
         else
         {
             CreateBullet(direzione, potente, perforante);
-            int colpiAggiuntivi = potenziamenti != null
-                ? potenziamenti.ColpiAggiuntiviGarantiti
-                : 0;
-            if (potenziamenti != null && EstraiProbabilita(
-                potenziamenti.ProbabilitaColpoAggiuntivo
-            ))
-            {
-                colpiAggiuntivi++;
-            }
+            int colpiAggiuntivi = OttieniColpiAggiuntivi();
             for (int i = 0; i < colpiAggiuntivi; i++)
             {
                 int fasciaLaterale = i / 2 + 1;
@@ -404,27 +466,26 @@ public class PlayerShooting : MonoBehaviour
         return true;
     }
 
+    private int OttieniColpiAggiuntivi()
+    {
+        if (potenziamenti == null) return 0;
+        return potenziamenti.ColpiAggiuntiviGarantiti +
+            (EstraiProbabilita(potenziamenti.ProbabilitaColpoAggiuntivo) ? 1 : 0);
+    }
+
     private void SparaVentaglio(
         Vector2 direzione,
         int numeroProiettili,
+        float semiAngolo,
         bool potente,
         bool perforante,
         bool colpoRaffica
     )
     {
-        int quantita = Mathf.Clamp(numeroProiettili, 3, 7);
-        if (quantita % 2 == 0) quantita--;
-        int meta = quantita / 2;
-        float passoAngolare = Mathf.Clamp(
-            angoloLateraleTriploSparo,
-            1f,
-            12f
-        );
-        for (int indice = -meta; indice <= meta; indice++)
+        for (int indice = 0; indice < numeroProiettili; indice++)
         {
-            Vector2 direzioneColpo =
-                Quaternion.Euler(0f, 0f, indice * passoAngolare) *
-                direzione;
+            float angolo = Mathf.Lerp(-semiAngolo, semiAngolo, indice / (numeroProiettili - 1f));
+            Vector2 direzioneColpo = Quaternion.Euler(0f, 0f, angolo) * direzione;
             CreateBullet(
                 direzioneColpo,
                 potente,
@@ -459,6 +520,14 @@ public class PlayerShooting : MonoBehaviour
                 };
         if (critico) CriticiGenerati++;
 
+        float velocita = VelocitaProiettileFinale * Mathf.Max(0.1f, profilo.MoltiplicatoreVelocita);
+        if (ArmaEquipaggiata == TipoArmaContadino.SparaMais)
+        {
+            profilo.ChiccoMais = true;
+            profilo.Scala *= 0.62f;
+            profilo.DurataVitaMassima = ArmaCorrente.Portata / Mathf.Max(0.1f, velocita);
+        }
+
         float angolo = Mathf.Atan2(direzione.y, direzione.x) * Mathf.Rad2Deg;
         Vector3 posizioneUscita = transform.position +
             (Vector3)(direzione.normalized * distanzaUscitaProiettile);
@@ -484,10 +553,7 @@ public class PlayerShooting : MonoBehaviour
         Rigidbody2D corpo = proiettile.GetComponent<Rigidbody2D>();
         if (corpo != null)
         {
-            corpo.linearVelocity =
-                direzione *
-                VelocitaProiettileFinale *
-                Mathf.Max(0.1f, profilo.MoltiplicatoreVelocita);
+            corpo.linearVelocity = direzione * velocita;
         }
         UltimoNumeroProiettiliCreati++;
         GameManager.instance?.RegistraProiettileSparato();

@@ -22,8 +22,9 @@ premiano sia l'abilità nella singola run sia la costanza tra più run.
 
 ## Ciclo di gioco
 
-Menu iniziale → scelta della difficoltà → shop gratuito → combattimento →
-ricompense e drop → shop alle pause previste → élite/boss → morte → riepilogo,
+Menu iniziale → scelta della difficoltà → preparazione gratuita → prima ondata
+con la zappa → bonus gratuito → seconda ondata → bottega delle armi e dei
+potenziamenti → élite/boss → morte → riepilogo,
 record e gettoni permanenti → nuovo tentativo.
 
 Non esiste una condizione di vittoria. Il risultato principale è l'ondata
@@ -31,9 +32,18 @@ massima raggiunta, accompagnata da punteggio e volpi eliminate.
 
 ## Giocatore
 
-Il contadino si muove in otto direzioni, mira indipendentemente, spara patate e
-può effettuare una schivata con breve invulnerabilità. Parte da 5 punti vita,
-velocità 5,8, danno 1 e un colpo ogni 0,4 secondi nella configurazione base.
+Il contadino si muove in otto direzioni, mira indipendentemente e può effettuare
+una schivata con breve invulnerabilità. Parte da 5 punti vita e velocità 5,8.
+La zappa corta colpisce in arco a distanza ravvicinata. Dopo la prima ondata
+scegli un bonus gratuito di danno o cadenza. Dal primo shop puoi acquistare il
+forcone (5 monete) o lo spara-patate (7 monete). Dopo la quarta ondata si
+sblocca lo spara-mais (9 monete), con cinque chicchi a ventaglio, portata
+di 5,5 unità e 0,8 secondi tra due colpi nella configurazione base.
+
+Una sola arma è equipaggiata. Le armi comprate restano nella partita e si
+possono riequipaggiare gratis in bottega. Danno, cadenza, critico, rallentamento
+e spinta seguono il giocatore. Gli effetti legati ai proiettili si attivano
+con le armi a distanza.
 
 La build della partita può specializzarsi in Tiratore, Artigliere, Critico o
 Controllore. I power-up non hanno un tetto artificiale: oltre le soglie di
@@ -59,6 +69,7 @@ corrente del contadino, così l'azione segue il giocatore nella mappa.
 ## Ritmo delle ondate
 
 - un capitolo dura 5 ondate;
+- la prima ondata offre una scelta gratuita prima di ripartire;
 - lo shop completo si apre dopo le posizioni 2 e 4 del capitolo;
 - ogni quinta ondata è un climax élite, salvo gli incontri boss;
 - ogni decima ondata compare Il Re del Branco;

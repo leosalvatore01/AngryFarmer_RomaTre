@@ -244,7 +244,18 @@ public class GameManager : MonoBehaviour
         if (scaler != null) scaler.matchWidthOrHeight = 1f;
 
         GameObject pannello = CreaPannelloHud(interfaccia.transform, "PannelloHUD",
-            new Vector2(0f, 1f), new Vector2(16f, -16f), new Vector2(300f, 80f));
+            new Vector2(0f, 1f), new Vector2(16f, -16f), new Vector2(300f, 111f));
+        PlayerShooting sparo = FindFirstObjectByType<PlayerShooting>();
+        if (sparo != null)
+        {
+            TMP_Text arma = CreaTestoHUDRuntime(pannello.transform, "ArmaEquipaggiata");
+            ConfiguraTestoHUD(arma, new Vector2(0f, 1f), new Vector2(28f, -88f),
+                new Vector2(244f, 30f), 18f, new Color32(255, 231, 182, 255),
+                TextAlignmentOptions.MidlineLeft);
+            arma.text = sparo.ArmaCorrente.Nome.ToUpperInvariant();
+            sparo.ArmaCambiata += tipo => arma.text =
+                DefinizioneArmaContadino.Ottieni(tipo).Nome.ToUpperInvariant();
+        }
         FarmPixelUI.AggiungiIcona(pannello.transform, "IconaVita", FarmPixelIcon.Cuore,
             new Vector2(-121f, 12f), new Vector2(26f, 26f));
         FarmPixelUI.AggiungiIcona(pannello.transform, "IconaMonete", FarmPixelIcon.Moneta,
@@ -1291,11 +1302,10 @@ public class GameManager : MonoBehaviour
         }
 
         ImpostaStatoPartita(StatoPartita.Intervallo);
-        shopInterOndata.Mostra(
-            ondaCompletata,
-            totaleOndate,
-            prossimaOnda
-        );
+        if (ondaCompletata == 1)
+            shopInterOndata.MostraPremioPrimaOndata(prossimaOnda);
+        else
+            shopInterOndata.Mostra(ondaCompletata, totaleOndate, prossimaOnda);
     }
 
     public void IniziaTransizioneBreve()
@@ -1326,9 +1336,7 @@ public class GameManager : MonoBehaviour
             return;
         }
 
-        if (shopInterOndata != null &&
-            shopInterOndata.PreparazioneInizialeAttiva &&
-            shopInterOndata.ScelteGratuiteRimaste > 0)
+        if (shopInterOndata != null && shopInterOndata.SceltaGratuitaInSospeso)
         {
             return;
         }

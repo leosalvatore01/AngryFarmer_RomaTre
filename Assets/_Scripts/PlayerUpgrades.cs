@@ -356,6 +356,26 @@ public class PlayerUpgrades : MonoBehaviour
         }
     }
 
+    internal int ApplicaCritico(int danno)
+    {
+        return SommaSicura(
+            MoltiplicaDannoSicuro(danno, CalcolaMoltiplicatoreDannoCritico(livelloCritico)),
+            CalcolaBonusDannoCriticoIntero(livelloCritico)
+        );
+    }
+
+    internal void ApplicaControlloMischia(EnemyAI volpe, Vector2 direzione, float spintaArma)
+    {
+        if (livelloRallentamento > 0)
+        {
+            volpe.ApplicaRallentamento(
+                CalcolaMoltiplicatoreRallentamento(livelloRallentamento),
+                CalcolaDurataRallentamento(livelloRallentamento)
+            );
+        }
+        volpe.ApplicaSpinta(direzione, spintaArma + CalcolaForzaSpintaTotale(livelloSpinta, 0));
+    }
+
     public string OttieniDescrizione(TipoPotenziamento tipo)
     {
         switch (tipo)
@@ -369,23 +389,23 @@ public class PlayerUpgrades : MonoBehaviour
             case TipoPotenziamento.Cura:
                 return "Recupera immediatamente salute.";
             case TipoPotenziamento.Danno:
-                return "Ogni patata infligge più danni.";
+                return "Aumenta il danno con qualsiasi arma.";
             case TipoPotenziamento.Cadenza:
-                return "Riduce il tempo tra due spari.";
+                return "Riduce il tempo tra due attacchi.";
             case TipoPotenziamento.Penetrazione:
-                return "Continua oltre una volpe eliminata.";
+                return "A distanza, il colpo continua oltre una volpe eliminata.";
             case TipoPotenziamento.ColpoAggiuntivo:
-                return "Aggiunge patate laterali e poi ne aumenta la potenza.";
+                return "A distanza, aggiunge colpi laterali e poi li potenzia.";
             case TipoPotenziamento.RafficaRaccolto:
-                return "Genera raffiche sempre più frequenti e potenti.";
+                return "A distanza, genera raffiche più frequenti e potenti.";
             case TipoPotenziamento.PatataGigante:
-                return "Proiettili più grandi, pesanti e leggermente lenti.";
+                return "A distanza, rende i proiettili più grandi e pesanti.";
             case TipoPotenziamento.PatataEsplosiva:
-                return "Aumenta raggio e danno dell'esplosione all'impatto.";
+                return "A distanza, potenzia l'esplosione all'impatto.";
             case TipoPotenziamento.Critico:
                 return "Aumenta la probabilità e poi il danno dei critici.";
             case TipoPotenziamento.Rimbalzo:
-                return "Aggiunge salti; oltre il limite ne migliora l'efficacia.";
+                return "A distanza, fa rimbalzare i colpi tra i nemici.";
             case TipoPotenziamento.Rallentamento:
                 return "Le volpi colpite restano rallentate per un po'.";
             case TipoPotenziamento.Spinta:
@@ -707,9 +727,10 @@ public class PlayerUpgrades : MonoBehaviour
                         CalcolaIntervalloSparo(livelloCadenza + 1)
                     )
                     : 0f;
+                float fattoreArma = sparo != null ? sparo.ArmaCorrente.MoltiplicatoreIntervallo : 1f;
                 return Confronto(
-                    FormattaDecimale(attuale) + " s",
-                    FormattaDecimale(prossimo) + " s"
+                    FormattaDecimale(attuale * fattoreArma) + " s",
+                    FormattaDecimale(prossimo * fattoreArma) + " s"
                 );
             }
             case TipoPotenziamento.Penetrazione:
@@ -800,7 +821,7 @@ public class PlayerUpgrades : MonoBehaviour
                 return (sparo != null ? sparo.DannoFinale : 0).ToString();
             case TipoPotenziamento.Cadenza:
                 return FormattaDecimale(
-                    sparo != null ? sparo.IntervalloSparoFinale : 0f
+                    sparo != null ? sparo.CalcolaIntervalloArma(sparo.ArmaEquipaggiata) : 0f
                 ) + " s";
             case TipoPotenziamento.Penetrazione:
                 return (sparo != null ? sparo.PenetrazioneFinale : 0)
@@ -987,16 +1008,7 @@ public class PlayerUpgrades : MonoBehaviour
         };
         ApplicaEvoluzioniAlProfilo(ref profilo, configurazione);
 
-        if (critico)
-        {
-            profilo.Danno = SommaSicura(
-                MoltiplicaDannoSicuro(
-                    profilo.Danno,
-                    CalcolaMoltiplicatoreDannoCritico(livelloCritico)
-                ),
-                CalcolaBonusDannoCriticoIntero(livelloCritico)
-            );
-        }
+        if (critico) profilo.Danno = ApplicaCritico(profilo.Danno);
         if (colpoRaffica && livelloRafficaRaccolto > 1)
         {
             profilo.Danno = SommaSicura(

@@ -173,7 +173,14 @@ public sealed class MobileExperienceTests
         Assert.That(MobileAutoAim.BersaglioValido(vicina, Camera.main), Is.False);
         Assert.That(mira.ProvaDirezione(Camera.main, giocatore.transform.position, out direzione), Is.True);
         Assert.That(Vector2.Dot(direzione, Vector2.right), Is.GreaterThan(.99f));
-        yield return Attendi(() => giocatore.UltimoNumeroProiettiliCreati > 0);
+        Assert.That(giocatore.ArmaEquipaggiata, Is.EqualTo(TipoArmaContadino.Zappa));
+        Assert.That(mira.ProvaDirezione(Camera.main, giocatore.transform.position,
+            out _, giocatore.ArmaCorrente.Portata), Is.False);
+        lontana.ImpostaControlloEsterno(true);
+        lontana.GetComponent<Rigidbody2D>().position = giocatore.transform.position + Vector3.right * 1.25f;
+        Physics2D.SyncTransforms();
+        yield return Attendi(() => giocatore.UltimoNumeroBersagliMischiaColpiti > 0);
+        Assert.That(giocatore.UltimoNumeroProiettiliCreati, Is.Zero);
         var input = FarmerInputController.Instance;
         MobileVisualCapture.Salva("hud-16-9");
         MobileVisualCapture.Salva("gameplay-20-9", 2400, 1080);
@@ -266,7 +273,19 @@ public sealed class MobileExperienceTests
         Assert.That(MobileExperience.GameplayTouchAttivo, Is.True);
         Assert.That(Time.timeScale, Is.EqualTo(1));
         Assert.That(input.Movimento, Is.EqualTo(Vector2.zero));
-        GameManager.instance.GameOverGiocatore();
+
+        Object.FindFirstObjectByType<EnemySpawner>().StopAllCoroutines();
+        GameManager manager = GameManager.instance;
+        manager.RegistraCompletamentoOnda(2);
+        manager.AggiungiMonete(7);
+        manager.IniziaIntervallo(2, int.MaxValue);
+        yield return Tocca("ApriBottegaArmi");
+        MobileVisualCapture.Salva("bottega-armi-mobile", 2400, 1080);
+        yield return Tocca("Equipaggia_SparaPatate");
+        Assert.That(giocatore.ArmaEquipaggiata, Is.EqualTo(TipoArmaContadino.SparaPatate));
+        Assert.That(MobileExperience.GameplayTouchAttivo, Is.False);
+
+        manager.GameOverGiocatore();
         yield return null;
         Assert.That(MobileExperience.GameplayTouchAttivo, Is.False);
     }

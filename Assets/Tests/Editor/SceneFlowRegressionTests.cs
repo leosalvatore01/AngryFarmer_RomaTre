@@ -10,6 +10,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
 
 public sealed class SceneFlowRegressionTests
 {
@@ -140,7 +141,7 @@ public sealed class SceneFlowRegressionTests
     }
 
     [UnityTest]
-    public IEnumerator RitmoReale_CapitoloFermaLaRunSoloAgliShopPrevisti()
+    public IEnumerator RitmoReale_PremioPrimaOndataEBottegaSeguonoLaProgressione()
     {
         cartellaPlayMode = Path.Combine(
             Path.GetTempPath(),
@@ -197,25 +198,136 @@ public sealed class SceneFlowRegressionTests
         List<StatoPartita> cambiStato = new List<StatoPartita>();
         manager.StatoPartitaCambiato += cambiStato.Add;
 
+        PlayerShooting contadino = UnityEngine.Object.FindFirstObjectByType<PlayerShooting>();
+        Assert.That(contadino.ArmaEquipaggiata, Is.EqualTo(TipoArmaContadino.Zappa));
+        Assert.That(contadino.ProvaEquipaggiareArma(TipoArmaContadino.SparaPatate), Is.False);
+
+        manager.ContinuaConOndataSuccessiva();
+        yield return AttendiShopDopoOndata(manager, 1);
+        Assert.That(shop.PremioPrimaOndataAttivo, Is.True);
+        manager.ContinuaConOndataSuccessiva();
+        Assert.That(manager.StatoCorrente, Is.EqualTo(StatoPartita.Intervallo));
+        int dannoPrima = contadino.DannoFinale;
+        int monetePrima = manager.monete;
+        Premi(shop, "Acquista");
+        Assert.That(contadino.DannoFinale, Is.EqualTo(dannoPrima + 1));
+        Assert.That(manager.monete, Is.EqualTo(monetePrima));
+        Assert.That(shop.ScelteGratuiteRimaste, Is.Zero);
+        Assert.That(contadino.ProvaEquipaggiareArma(TipoArmaContadino.Forcone), Is.False);
+
         manager.ContinuaConOndataSuccessiva();
         yield return AttendiShopDopoOndata(manager, 2);
-        Assert.That(
-            cambiStato.Count(x => x == StatoPartita.Transizione),
-            Is.EqualTo(1)
-        );
+        Assert.That(cambiStato.Count(x => x == StatoPartita.Transizione), Is.Zero);
+        Premi(shop, "ApriBottegaArmi");
+        Assert.That(shop.transform.Find("BottegaArmi").gameObject.activeInHierarchy, Is.True);
+        manager.ProvaSpendiMonete(manager.monete);
+        Assert.That(contadino.ProvaEquipaggiareArma(TipoArmaContadino.SparaPatate), Is.False);
+        Assert.That(contadino.ArmaEquipaggiata, Is.EqualTo(TipoArmaContadino.Zappa));
+
+        manager.AggiungiMonete(12);
+        Button sparaMais = shop.GetComponentsInChildren<Button>()
+            .Single(pulsante => pulsante.name == "Equipaggia_SparaMais");
+        Assert.That(sparaMais.IsInteractable(), Is.False);
+        Assert.That(contadino.ProvaEquipaggiareArma(TipoArmaContadino.SparaMais), Is.False);
+        MobileVisualCapture.Salva("bottega-armi-pc", 1600, 900);
+        Premi(shop, "Equipaggia_Forcone");
+        Assert.That(contadino.ArmaEquipaggiata, Is.EqualTo(TipoArmaContadino.Forcone));
+        Assert.That(contadino.DannoFinale, Is.EqualTo(dannoPrima + 2));
+        Assert.That(manager.monete, Is.EqualTo(7));
+        yield return null;
+        Premi(shop, "Equipaggia_SparaPatate");
+        Assert.That(contadino.ArmaEquipaggiata, Is.EqualTo(TipoArmaContadino.SparaPatate));
+        Assert.That(contadino.DannoFinale, Is.EqualTo(dannoPrima + 1));
+        Assert.That(manager.monete, Is.Zero);
+        MethodInfo attacca = typeof(PlayerShooting).GetMethod("Attacca",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        Assert.That(attacca.Invoke(contadino, new object[] { Vector2.right }), Is.EqualTo(true));
+        Assert.That(contadino.UltimoNumeroProiettiliCreati, Is.GreaterThan(0));
+        Proiettile patata = UnityEngine.Object.FindFirstObjectByType<Proiettile>();
+        Assert.That(patata, Is.Not.Null);
+        GameplayObjectPool.RilasciaODistruggi(patata.gameObject);
+
+        Premi(shop, "Equipaggia_Forcone");
+        Assert.That(contadino.ArmaEquipaggiata, Is.EqualTo(TipoArmaContadino.Forcone));
+        Assert.That(manager.monete, Is.Zero);
+        GameObject prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/_Prefabs/Volpe.prefab");
+        Vector3 origine = contadino.transform.position;
+        EnemyAI davanti = CreaBersaglio(prefab, origine + Vector3.right * 0.95f);
+        EnemyAI dietro = CreaBersaglio(prefab, origine + Vector3.right * 1.9f);
+        EnemyAI laterale = CreaBersaglio(prefab, origine + new Vector3(0.9f, 1.2f));
+        yield return null;
+        Physics2D.SyncTransforms();
+        int vitaAttesa = davanti.VitaCorrente - contadino.DannoFinale;
+        Assert.That(attacca.Invoke(contadino, new object[] { Vector2.right }), Is.EqualTo(true));
+        Assert.That(contadino.UltimoNumeroProiettiliCreati, Is.Zero);
+        Assert.That(contadino.UltimoNumeroBersagliMischiaColpiti, Is.EqualTo(2));
+        Assert.That(davanti.VitaCorrente, Is.EqualTo(vitaAttesa));
+        Assert.That(dietro.VitaCorrente, Is.EqualTo(vitaAttesa));
+        Assert.That(laterale.VitaCorrente, Is.EqualTo(8));
+        UnityEngine.Object.Destroy(davanti.gameObject);
+        UnityEngine.Object.Destroy(dietro.gameObject);
+        UnityEngine.Object.Destroy(laterale.gameObject);
+        yield return null;
 
         manager.ContinuaConOndataSuccessiva();
         yield return AttendiShopDopoOndata(manager, 4);
         Assert.That(
             cambiStato.Count(x => x == StatoPartita.Transizione),
-            Is.EqualTo(2)
+            Is.EqualTo(1)
         );
+
+        Premi(shop, "ApriBottegaArmi");
+        manager.AggiungiMonete(9);
+        int saldoPrimaMais = manager.monete;
+        Premi(shop, "Equipaggia_SparaMais");
+        Assert.That(contadino.ArmaEquipaggiata, Is.EqualTo(TipoArmaContadino.SparaMais));
+        Assert.That(manager.monete, Is.EqualTo(saldoPrimaMais - 9));
+        yield return null;
+        Assert.That(contadino.transform.Find("Grafica").GetComponent<SpriteRenderer>().sprite.name,
+            Does.StartWith("FarmerMais-v1_"));
+
+        Assert.That(attacca.Invoke(contadino, new object[] { Vector2.right }), Is.EqualTo(true));
+        Assert.That(contadino.UltimoNumeroProiettiliCreati, Is.EqualTo(5));
+        Proiettile[] chicchi = UnityEngine.Object.FindObjectsByType<Proiettile>(FindObjectsSortMode.None);
+        Assert.That(chicchi, Has.Length.EqualTo(5));
+        float[] angoli = chicchi.Select(colpo => Vector2.SignedAngle(Vector2.right,
+            colpo.GetComponent<Rigidbody2D>().linearVelocity)).OrderBy(angolo => angolo).ToArray();
+        FieldInfo fineVita = typeof(Proiettile).GetField("tempoFineVita",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        for (int i = 0; i < chicchi.Length; i++)
+        {
+            Assert.That(angoli[i], Is.EqualTo(-24f + i * 12f).Within(0.1f));
+            Assert.That(chicchi[i].transform.Find("GraficaProiettile").GetComponent<SpriteRenderer>().sprite.name,
+                Is.EqualTo("ChiccoMais"));
+            float distanza = ((float)fineVita.GetValue(chicchi[i]) - Time.time) *
+                chicchi[i].GetComponent<Rigidbody2D>().linearVelocity.magnitude;
+            Assert.That(distanza, Is.EqualTo(5.5f).Within(0.05f));
+            GameplayObjectPool.RilasciaODistruggi(chicchi[i].gameObject);
+        }
+
+        Premi(shop, "Equipaggia_SparaPatate");
+        Assert.That(attacca.Invoke(contadino, new object[] { Vector2.right }), Is.EqualTo(true));
+        Assert.That(contadino.UltimoNumeroProiettiliCreati, Is.EqualTo(1));
+        patata = UnityEngine.Object.FindFirstObjectByType<Proiettile>();
+        Assert.That(patata.transform.Find("GraficaProiettile").GetComponent<SpriteRenderer>().sprite.name,
+            Is.Not.EqualTo("ChiccoMais"));
+        Assert.That((float)fineVita.GetValue(patata) - Time.time, Is.GreaterThan(1f));
+        GameplayObjectPool.RilasciaODistruggi(patata.gameObject);
+
+        Premi(shop, "Equipaggia_SparaMais");
+        Assert.That(manager.monete, Is.EqualTo(saldoPrimaMais - 9));
+        contadino.AttivaTriploSparo();
+        Assert.That(attacca.Invoke(contadino, new object[] { Vector2.right }), Is.EqualTo(true));
+        Assert.That(contadino.UltimoNumeroProiettiliCreati, Is.EqualTo(7));
+        foreach (Proiettile colpo in UnityEngine.Object.FindObjectsByType<Proiettile>(FindObjectsSortMode.None))
+            GameplayObjectPool.RilasciaODistruggi(colpo.gameObject);
+        MobileVisualCapture.Salva("bottega-spara-mais-pc", 1600, 900);
 
         manager.ContinuaConOndataSuccessiva();
         yield return AttendiShopDopoOndata(manager, 7);
         Assert.That(
             cambiStato.Count(x => x == StatoPartita.Transizione),
-            Is.EqualTo(4),
+            Is.EqualTo(3),
             "Dopo le ondate 5 e 6 la run deve ripartire da sola."
         );
         Assert.That(spawner.OttieniAnteprima(4).Elite, Is.True);
@@ -402,6 +514,22 @@ public sealed class SceneFlowRegressionTests
             Is.True,
             "Timeout durante l'applicazione della difficolta."
         );
+    }
+
+    private static EnemyAI CreaBersaglio(GameObject prefab, Vector3 posizione)
+    {
+        EnemyAI volpe = UnityEngine.Object.Instantiate(prefab, posizione, Quaternion.identity)
+            .GetComponent<EnemyAI>();
+        volpe.InizializzaVariante(TipoVolpe.Comune, 8, 0, false);
+        volpe.ImpostaControlloEsterno(true);
+        return volpe;
+    }
+
+    private static void Premi(ShopInterOndata shop, string nome)
+    {
+        Button pulsante = shop.GetComponentsInChildren<Button>()
+            .First(p => p.name == nome && p.IsInteractable());
+        pulsante.onClick.Invoke();
     }
 
     private static IEnumerator AttendiShopDopoOndata(

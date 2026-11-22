@@ -49,6 +49,9 @@ public class Proiettile : MonoBehaviour, IPoolableGameplayObject
     private Vector3 scalaPrefab = Vector3.one;
     private Transform grafica;
     private SpriteRenderer rendererGrafica;
+    private Sprite spriteBase;
+    private Color coloreBase;
+    private static Sprite spriteChiccoMais;
     private float velocitaRotazioneVisiva;
     private float durataVita = 1.875f;
     private float tempoFineVita;
@@ -89,6 +92,11 @@ public class Proiettile : MonoBehaviour, IPoolableGameplayObject
         durataVita = Mathf.Max(0.05f, bilanciamento.durataProiettile);
 
         ConfiguraGraficaRotante();
+        if (rendererGrafica != null)
+        {
+            spriteBase = rendererGrafica.sprite;
+            coloreBase = rendererGrafica.color;
+        }
         AggiornaAspettoColpo();
 
         float minimo = Mathf.Min(rotazioneVisivaMinima, rotazioneVisivaMassima);
@@ -198,13 +206,16 @@ public class Proiettile : MonoBehaviour, IPoolableGameplayObject
         colpoCritico = profilo.Critico;
         colpoPotente = potente || colpoCritico || scalaBuild > 1.01f;
         aspettoPerforante = perforante && penetrazioniIniziali > 0;
-        tempoFineVita = Time.time + durataVita;
+        float durata = profilo.DurataVitaMassima > 0f
+            ? Mathf.Min(durataVita, profilo.DurataVitaMassima)
+            : durataVita;
+        tempoFineVita = Time.time + durata;
         AggiornaAspettoColpo();
     }
 
     void Start()
     {
-        if (tempoFineVita <= Time.time)
+        if (tempoFineVita <= 0f)
             tempoFineVita = Time.time + durataVita;
     }
 
@@ -684,6 +695,8 @@ public class Proiettile : MonoBehaviour, IPoolableGameplayObject
     {
         if (rendererGrafica == null) return;
 
+        rendererGrafica.sprite = profiloBuild.ChiccoMais ? OttieniSpriteChiccoMais() : spriteBase;
+        rendererGrafica.color = coloreBase;
         rendererGrafica.transform.localScale = Vector3.one;
         if (raggioEsplosione > 0f)
         {
@@ -716,6 +729,53 @@ public class Proiettile : MonoBehaviour, IPoolableGameplayObject
 
         // La scala appartiene al figlio visivo: la hitbox resta quella della build.
         rendererGrafica.transform.localScale *= scalaVisiva;
+    }
+
+    private static Sprite OttieniSpriteChiccoMais()
+    {
+        if (spriteChiccoMais != null) return spriteChiccoMais;
+
+        string[] sagoma =
+        {
+            ".........",
+            "...ooo...",
+            "..oyyyo..",
+            ".oylhyyo.",
+            ".oyyyyyo.",
+            "..oyyoo..",
+            "...oo....",
+            "........."
+        };
+        int larghezza = sagoma[0].Length;
+        int altezza = sagoma.Length;
+        Color32[] pixel = new Color32[larghezza * altezza];
+        for (int y = 0; y < altezza; y++)
+        {
+            for (int x = 0; x < larghezza; x++)
+            {
+                pixel[(altezza - 1 - y) * larghezza + x] = sagoma[y][x] switch
+                {
+                    'o' => new Color32(132, 68, 18, 255),
+                    'y' => new Color32(255, 188, 47, 255),
+                    'l' => new Color32(255, 246, 152, 255),
+                    'h' => new Color32(255, 221, 88, 255),
+                    _ => new Color32(0, 0, 0, 0)
+                };
+            }
+        }
+
+        Texture2D texture = new Texture2D(larghezza, altezza, TextureFormat.RGBA32, false);
+        texture.name = "TextureChiccoMais";
+        texture.filterMode = FilterMode.Point;
+        texture.wrapMode = TextureWrapMode.Clamp;
+        texture.hideFlags = HideFlags.HideAndDontSave;
+        texture.SetPixels32(pixel);
+        texture.Apply(false, true);
+        spriteChiccoMais = Sprite.Create(texture, new Rect(0, 0, larghezza, altezza),
+            new Vector2(0.5f, 0.5f), 20f, 0, SpriteMeshType.FullRect);
+        spriteChiccoMais.name = "ChiccoMais";
+        spriteChiccoMais.hideFlags = HideFlags.HideAndDontSave;
+        return spriteChiccoMais;
     }
 
     private static int OttieniIdBersaglio(

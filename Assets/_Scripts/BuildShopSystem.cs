@@ -736,6 +736,8 @@ public struct ProfiloProiettileBuild
     public int Penetrazioni;
     public float Scala;
     public float MoltiplicatoreVelocita;
+    public float DurataVitaMassima;
+    public bool ChiccoMais;
     public bool Critico;
     public int Rimbalzi;
     public float RaggioRimbalzo;

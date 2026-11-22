@@ -24,7 +24,8 @@ resta `Assets/_Scripts/GameBalanceConfig.cs`.
 
 - ondata 1: 3 volpi Comuni, nessun maialino;
 - capitoli: 5 ondate;
-- shop: dopo la seconda e la quarta posizione di ogni capitolo;
+- premio gratuito dopo la prima ondata della partita: danno o cadenza;
+- shop con armi e potenziamenti: dopo la seconda e la quarta posizione di ogni capitolo;
 - boss: ogni 10 ondate;
 - spawn volpi: anello a distanza 10 dalla posizione corrente del giocatore;
 - vita base volpe: 2 alla prima ondata, poi +1 per ondata prima dei

@@ -559,7 +559,7 @@ public class EnemySpawner : MonoBehaviour
                     RitmoOndata ritmoOndaCompletata =
                         OttieniRitmoOndata(ondaCompletata);
 
-                    if (ritmoOndaCompletata.ApreShopDopo)
+                    if (ondaCompletata == 1 || ritmoOndaCompletata.ApreShopDopo)
                     {
                         GameManager.instance.IniziaIntervallo(
                             ondaCompletata,

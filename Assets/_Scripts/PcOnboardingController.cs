@@ -144,13 +144,13 @@ public sealed class PcOnboardingController : MonoBehaviour
     {
         if (MobileExperience.Attiva)
         {
-            testoComandi.text = "MUOVITI CON IL JOYSTICK  •  TOCCA SCHIVA\nMIRA E SPARO SONO AUTOMATICI";
+            testoComandi.text = "MUOVITI CON IL JOYSTICK  •  TOCCA SCHIVA\nMIRA E ATTACCO SONO AUTOMATICI";
             return;
         }
         if (schema == SchemaInputContadino.Gamepad)
         {
             testoComandi.text =
-                "LEVETTA SINISTRA  MUOVITI    •    LEVETTA DESTRA  MIRA    •    RT  SPARA    •    A  SCHIVA    •    MENU  PAUSA";
+                "LEVETTA SINISTRA  MUOVITI    •    LEVETTA DESTRA  MIRA    •    RT  ATTACCA    •    A  SCHIVA    •    MENU  PAUSA";
             return;
         }
 
@@ -161,7 +161,7 @@ public sealed class PcOnboardingController : MonoBehaviour
             input.OttieniNomeBinding(ComandoRimappabile.MovimentoDestra) +
             "  MUOVITI    •    MOUSE  MIRA    •    " +
             input.OttieniNomeBinding(ComandoRimappabile.Fuoco) +
-            "  SPARA    •    " +
+            "  ATTACCA    •    " +
             input.OttieniNomeBinding(ComandoRimappabile.Schivata) +
             "  SCHIVA    •    " +
             input.OttieniNomeBinding(ComandoRimappabile.Pausa) +

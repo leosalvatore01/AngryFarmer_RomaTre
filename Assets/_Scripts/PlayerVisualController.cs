@@ -23,6 +23,13 @@ public class PlayerVisualController : MonoBehaviour
     private PlayerMovement movimento;
     private PlayerShooting sparo;
     private Sprite[] frameCamminata;
+    private TipoArmaContadino? armaGrafica;
+    private static readonly Sprite[][] framePerArma =
+        new Sprite[DefinizioneArmaContadino.Tutte.Count][];
+    private LineRenderer tracciaMischia;
+    private readonly Vector3[] puntiTraccia = new Vector3[11];
+    private float tempoTracciaMischia;
+    private Vector2 direzioneMischia;
     private SpriteRenderer rendererLampo;
     private static Sprite[] spriteLampo;
 
@@ -47,16 +54,7 @@ public class PlayerVisualController : MonoBehaviour
         ultimaPosizione = transform.position;
         CreaRendererLampo();
 
-        frameCamminata = Resources.LoadAll<Sprite>("FarmerWalk-v1");
-
-        Array.Sort(frameCamminata, (a, b) =>
-            NumeroFrame(a.name).CompareTo(NumeroFrame(b.name))
-        );
-
-        if (frameCamminata.Length < 16)
-        {
-            Debug.LogError("FarmerWalk-v1 deve contenere 16 frame.");
-        }
+        AggiornaSpriteArma();
 
         OmbraDinamica2D.Crea(
             transform,
@@ -69,6 +67,8 @@ public class PlayerVisualController : MonoBehaviour
     void LateUpdate()
     {
         AggiornaLampoSparo();
+        AggiornaSpriteArma();
+        AggiornaTracciaMischia();
 
         if (frameCamminata.Length < 16 || movimento == null)
         {
@@ -112,6 +112,67 @@ public class PlayerVisualController : MonoBehaviour
         float sollevamento = Mathf.Sin(Mathf.InverseLerp(0.45f, 1f, fase) * Mathf.PI);
         spriteRenderer.sprite = frameCamminata[direzioneCorrente * 2 + passo];
         AggiornaMovimentoVisivo(sollevamento * ampiezzaCamminata, appoggio * compressioneAppoggio);
+    }
+
+    private void AggiornaSpriteArma()
+    {
+        TipoArmaContadino tipo = sparo != null ? sparo.ArmaEquipaggiata : TipoArmaContadino.SparaPatate;
+        if (armaGrafica == tipo) return;
+
+        armaGrafica = tipo;
+        int indice = (int)tipo;
+        if (framePerArma[indice] == null)
+        {
+            string risorsa = DefinizioneArmaContadino.Ottieni(tipo).RisorsaSprite;
+            Sprite[] frame = Resources.LoadAll<Sprite>(risorsa);
+            Array.Sort(frame, (a, b) => NumeroFrame(a.name).CompareTo(NumeroFrame(b.name)));
+            if (frame.Length < 16)
+                Debug.LogError(risorsa + " deve contenere 16 frame.");
+            framePerArma[indice] = frame;
+        }
+        frameCamminata = framePerArma[indice];
+    }
+
+    public void RiproduciColpoMischia(Vector2 direzione, float portata, float semiAngolo)
+    {
+        if (tracciaMischia == null)
+        {
+            GameObject oggetto = new GameObject("TracciaMischia");
+            oggetto.transform.SetParent(transform, false);
+            tracciaMischia = oggetto.AddComponent<LineRenderer>();
+            tracciaMischia.sharedMaterial = spriteRenderer.sharedMaterial;
+            tracciaMischia.sortingLayerID = spriteRenderer.sortingLayerID;
+            tracciaMischia.sortingOrder = spriteRenderer.sortingOrder + 4;
+            tracciaMischia.useWorldSpace = false;
+            tracciaMischia.widthMultiplier = 0.065f;
+            tracciaMischia.positionCount = puntiTraccia.Length;
+        }
+
+        direzioneMischia = direzione;
+        direzioneCorrente = OttieniDirezione(direzione);
+        tempoTracciaMischia = 0.14f;
+        bool stoccata = sparo.ArmaEquipaggiata == TipoArmaContadino.Forcone;
+        for (int i = 0; i < puntiTraccia.Length; i++)
+        {
+            float frazione = i / (float)(puntiTraccia.Length - 1);
+            puntiTraccia[i] = stoccata
+                ? (Vector3)(direzione * Mathf.Lerp(0.55f, portata, frazione))
+                : Quaternion.Euler(0f, 0f, Mathf.Lerp(-semiAngolo, semiAngolo, frazione)) *
+                  (Vector3)(direzione * portata);
+        }
+        tracciaMischia.SetPositions(puntiTraccia);
+        tracciaMischia.enabled = true;
+    }
+
+    private void AggiornaTracciaMischia()
+    {
+        if (tracciaMischia == null || !tracciaMischia.enabled) return;
+
+        tempoTracciaMischia = Mathf.Max(0f, tempoTracciaMischia - Time.deltaTime);
+        float intensita = tempoTracciaMischia / 0.14f;
+        tracciaMischia.enabled = intensita > 0f && !sparo.ArmaCorrente.ADistanza;
+        tracciaMischia.startColor = new Color(1f, 0.72f, 0.34f, intensita * 0.45f);
+        tracciaMischia.endColor = new Color(1f, 0.94f, 0.69f, intensita);
     }
 
     public void RiproduciFeedbackSparo(
@@ -345,6 +406,7 @@ public class PlayerVisualController : MonoBehaviour
 
         Vector2 offsetRinculo =
             -direzioneRinculo * distanzaRinculo * forzaSparo;
+        offsetRinculo += direzioneMischia * (tempoTracciaMischia / 0.14f * 0.09f);
         compressione += compressioneSparo * forzaSparo;
         grafica.localPosition = new Vector3(
             offsetRinculo.x,

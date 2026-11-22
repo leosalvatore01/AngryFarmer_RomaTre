@@ -5,10 +5,12 @@ public sealed class MobileAutoAim
 {
     private EnemyAI bersaglio;
 
-    public bool ProvaDirezione(Camera camera, Vector3 origine, out Vector2 direzione)
+    public bool ProvaDirezione(Camera camera, Vector3 origine, out Vector2 direzione,
+        float portata = float.PositiveInfinity)
     {
         direzione = Vector2.zero;
         if (camera == null) return false;
+        float portataQuadrata = portata * portata;
         EnemyAI migliore = null;
         float distanza = float.PositiveInfinity;
         // Enumeratori struct: niente array o allocazioni ad ogni aggiornamento della mira.
@@ -18,6 +20,7 @@ public sealed class MobileAutoAim
             EnemyAI volpe = volpi.Current;
             if (!BersaglioValido(volpe, camera)) continue;
             float candidata = ((Vector2)(volpe.transform.position - origine)).sqrMagnitude;
+            if (candidata > portataQuadrata) continue;
             // Piccola preferenza al bersaglio corrente: niente tremolio tra due volpi vicine.
             if (volpe == bersaglio) candidata *= 0.8f;
             if (candidata >= distanza) continue;
@@ -35,7 +38,7 @@ public sealed class MobileAutoAim
                 if (maialino == null || !maialino.isActiveAndEnabled ||
                     maialino.VitaCorrente <= 0 || !Visibile(camera, maialino.transform.position)) continue;
                 float candidata = ((Vector2)(maialino.transform.position - origine)).sqrMagnitude;
-                if (candidata >= distanza) continue;
+                if (candidata > portataQuadrata || candidata >= distanza) continue;
                 obiettivo = maialino.transform;
                 distanza = candidata;
             }
